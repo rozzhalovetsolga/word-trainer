@@ -41,6 +41,17 @@ select{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);
 .tr{font-family:"Doulos SIL","Charis SIL","Times New Roman",serif;color:var(--mute)}
 .stage{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0}.stage i{display:block}
 .back{background:none;color:var(--mute);width:auto;padding:6px 0;font-weight:500}
+.chip{font-size:13px;font-weight:700;background:var(--accbg);color:var(--acc);padding:3px 9px;border-radius:12px}.chip.hot{background:#fdebc8;color:#9a5b00}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.opt{padding:16px 8px;font-size:18px}
+.opt.right,.pbtn.right{background:var(--accbg)!important;border-color:var(--acc)!important;color:var(--ink)}.opt.wrong,.pbtn.wrong{background:var(--badbg)!important;border-color:var(--bad)!important;color:var(--ink)}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pbtn{padding:0;background:var(--card);border:3px solid var(--line);border-radius:14px;overflow:hidden}.pbtn img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mt{padding:0;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--ink);border:2px solid var(--line);overflow:hidden;font-size:15px;border-radius:12px}
+.mt img{width:100%;height:100%;object-fit:cover}.mword{padding:4px;font-weight:600}.msel{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}.mok{opacity:.35;border-color:var(--acc)}
+.slots{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.slot{width:34px;height:42px;border-bottom:3px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}.slot.fill{border-color:var(--acc)}.sgap{width:14px}
+.bank{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.tile{width:48px;height:52px;padding:0;font-size:24px;background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:0 3px 0 var(--line)}.tile.used{opacity:.2}
+.pop{animation:pop .28s ease-out}.shake{animation:shake .35s}
+@keyframes pop{0%{transform:scale(.94);opacity:.4}100%{transform:scale(1);opacity:1}}@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 20px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:20px;font-weight:700;z-index:10;animation:pop .25s}
 </style>
 </head>
 <body>
@@ -58,7 +69,7 @@ const fresh = () => ({cards: {}, set: {scope: "tutor", perDay: 10, voice: true},
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY) || "null") || fresh(); } catch (e) { S = fresh(); }
   S.set = Object.assign({scope: "tutor", perDay: 10, voice: true}, S.set || {});
-  S.cards = S.cards || {}; S.log = S.log || {};
+  S.cards = S.cards || {}; S.log = S.log || {}; S.xp = S.xp || 0;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -147,8 +158,58 @@ function exGap(w) {
 }
 const picHtml = w => w.pic ? `<img class="pic" src="img/${w.pic}.webp" alt="">` : "";
 
+// ---------- fun layer ----------
+let actx = null;
+function tone(freqs, dur = 0.12, type = "sine", gain = 0.07) {
+  if (S.set.sound === false) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + i * dur;
+      o.type = type; o.frequency.value = f; g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 1.6);
+      o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + dur * 1.7);
+    });
+  } catch (e) {}
+}
+const sfxOk = () => tone([660, 880]), sfxBad = () => tone([200, 150], 0.14, "triangle", 0.09), sfxWin = () => tone([523, 659, 784, 1046], 0.1);
+function confetti() {
+  try {
+    const cv = document.createElement("canvas"); cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9";
+    cv.width = innerWidth; cv.height = innerHeight; document.body.appendChild(cv);
+    const cx = cv.getContext("2d"), cols = ["#2f7d6d", "#e0a030", "#c2415e", "#5a5fc4", "#2f9e8f"];
+    const ps = Array.from({length: 110}, () => ({x: cv.width / 2, y: cv.height * 0.35, vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 13 - 3, c: cols[Math.floor(Math.random() * cols.length)], s: 5 + Math.random() * 6, r: Math.random() * 6}));
+    let f = 0;
+    const tick = () => {
+      cx.clearRect(0, 0, cv.width, cv.height);
+      ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.4; p.r += 0.2; cx.fillStyle = p.c; cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); cx.restore(); });
+      if (++f < 90) requestAnimationFrame(tick); else cv.remove();
+    };
+    tick();
+  } catch (e) {}
+}
+const level = xp => Math.floor(Math.sqrt(xp / 40)) + 1;
+const lvlFrom = l => 40 * (l - 1) * (l - 1), lvlTo = l => 40 * l * l;
+function addXp(n) {
+  const before = level(S.xp || 0); S.xp = (S.xp || 0) + n; save();
+  if (level(S.xp) > before) { sfxWin(); confetti(); toast("Новый уровень: " + level(S.xp)); }
+}
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 1800);
+}
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const isVerb = w => /^to /.test(w.en);
+function options(w, n = 4, needPic = false) {
+  const same = pool().filter(x => x.id !== w.id && isVerb(x) === isVerb(w) && (!needPic || x.pic));
+  const any = pool().filter(x => x.id !== w.id && (!needPic || x.pic));
+  const d = shuf(same.length >= n - 1 ? same : any).slice(0, n - 1);
+  return shuf([w, ...d]);
+}
+const picWords = () => pool().filter(w => w.pic);
+const seenFirst = ws => shuf(ws).sort((a, b) => (S.cards[b.id] ? 1 : 0) - (S.cards[a.id] ? 1 : 0));
+const hud = () => `<span class="chip">Ур. ${level(S.xp || 0)}</span><span class="chip">${S.xp || 0} XP</span>${combo > 1 ? `<span class="chip hot">x${combo}</span>` : ""}`;
+
 // ---------- session ----------
-let Q = [], cur = null, done = 0, total = 0, sessionStats = {right: 0, wrong: 0, fresh: 0};
+let Q = [], cur = null, done = 0, total = 0, combo = 0, lastMatchAt = -1, sessionStats = {right: 0, wrong: 0, fresh: 0, xp: 0};
 function buildQueue() {
   const end = endOfToday(), ws = pool(), due = [], news = [];
   for (const w of ws) { const c = S.cards[w.id]; if (c && c.s && c.due <= end) due.push(w); }
@@ -157,24 +218,25 @@ function buildQueue() {
   for (const w of ws) { if (news.length >= left) break; if (!S.cards[w.id]) news.push(w); }
   const lrn = ws.filter(w => S.cards[w.id] && !S.cards[w.id].s);
   const q = [];
-  due.forEach(w => q.push({w, k: "rev"}));
-  lrn.forEach(w => q.push({w, k: "test"}));
+  due.forEach(w => q.push({w, k: "test"}));
+  lrn.forEach(w => q.push({w, k: "warm", then: "test"}));
   news.forEach((w, i) => q.splice(Math.min(q.length, 2 + i * 3), 0, {w, k: "intro"}));
   return q;
 }
-function start() { Q = buildQueue(); total = Q.length; done = 0; sessionStats = {right: 0, wrong: 0, fresh: 0}; next(); }
-function next() { cur = Q.shift() || null; cur ? card() : finish(); }
+function start() { Q = buildQueue(); total = Q.length; done = 0; combo = 0; lastMatchAt = -1; sessionStats = {right: 0, wrong: 0, fresh: 0, xp: 0}; next(); }
+function next() {
+  if (done > 0 && done % 7 === 0 && lastMatchAt !== done && Q.length && picWords().length >= 6) { lastMatchAt = done; cur = {k: "match"}; return matchRound(true); }
+  cur = Q.shift() || null; if (!cur) return finish();
+  if (cur.k === "intro") intro(); else if (cur.k === "warm") warm(); else test();
+}
 function topBar() {
   const pct = total ? Math.round(done / total * 100) : 0;
-  return `<div class="row sp"><button class="back" id="exit">‹ Выйти</button><span class="mute">${done} / ${total}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+  return `<div class="row sp"><button class="back" id="exit">‹ Выйти</button><span class="row" style="gap:6px">${hud()}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
 }
-function bindExit() { const b = $("exit"); if (b) b.onclick = () => { speechSynthesis && speechSynthesis.cancel(); home(); }; }
-function card() {
-  cur.k === "intro" ? intro() : test();
-}
+function bindExit() { const b = $("exit"); if (b) b.onclick = () => { try { speechSynthesis.cancel(); } catch (e) {} home(); }; }
 function intro() {
   const w = cur.w;
-  app.innerHTML = topBar() + `<div class="card"><div class="mute">Новое слово</div>${picHtml(w)}
+  app.innerHTML = topBar() + `<div class="card pop"><div class="mute">Новое слово</div>${picHtml(w)}
   <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
   <p style="font-size:21px;margin:10px 0">${esc(w.ru)}</p>
   ${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
@@ -183,46 +245,173 @@ function intro() {
   bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
   $("go").onclick = () => {
     S.cards[w.id] = {reps: 0, lapses: 0, due: Date.now(), last: Date.now()}; logToday().n++; save();
-    sessionStats.fresh++; done++; Q.splice(Math.min(Q.length, 3), 0, {w, k: "test"}); total++; next();
+    sessionStats.fresh++; total++; cur = {w, k: "warm", then: "tiles"}; warm();
   };
 }
+// Warm-up: recognise the word among options (does not move the schedule).
+function warm() {
+  const w = cur.w, then = cur.then, mode = w.pic && Math.random() < 0.7 ? "pic" : "ru", opts = options(w, 4);
+  app.innerHTML = topBar() + `<div class="card">${mode === "pic" ? picHtml(w) + '<div class="mute">Какое это слово?</div>' : `<div class="mute">Выбери перевод</div><p style="font-size:24px;font-weight:600;margin:8px 0">${esc(w.ru)}</p>`}</div>
+  <div class="opts">${opts.map((o, i) => `<button class="sec opt" data-i="${i}">${esc(o.en)}</button>`).join("")}</div>`;
+  bindExit();
+  let locked = false;
+  app.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    if (locked) return; locked = true; const o = opts[+b.dataset.i], ok = o.id === w.id;
+    b.classList.add(ok ? "right" : "wrong"); if (!ok) { app.querySelectorAll(".opt").forEach(x => { if (opts[+x.dataset.i].id === w.id) x.classList.add("right"); }); sfxBad(); } else { sfxOk(); addXp(3); sessionStats.xp += 3; }
+    say(w.en);
+    setTimeout(() => { cur = {w, k: "test", mode: then === "tiles" ? "tiles" : null}; test(); }, ok ? 650 : 1100);
+  });
+}
+const bareEn = w => bare(w.en);
+function pickMode(w) {
+  const c = S.cards[w.id];
+  if (cur.mode) return cur.mode;
+  if (!c || !c.s) return bareEn(w).replace(/ /g, "").length <= 14 ? "tiles" : "type";
+  const canListen = !!window.speechSynthesis;
+  if ((c.lapses || 0) >= 1 && c.s < 6 && bareEn(w).replace(/ /g, "").length <= 14) return "tiles";
+  return canListen && Math.random() < 0.35 ? "listen" : "type";
+}
 function test() {
+  const w = cur.w, mode = cur.mode = pickMode(w);
+  if (mode === "tiles") return tiles(); typeMode(mode === "listen");
+}
+function typeMode(listen) {
   const w = cur.w, isNew = !(S.cards[w.id] && S.cards[w.id].s);
-  const hint = w.ex && exGap(w) ? `<p class="mute">${exGap(w)}</p>` : "";
-  app.innerHTML = topBar() + `<div class="card">${picHtml(w)}<div class="mute">${isNew ? "Первое повторение: напиши слово" : "Напиши слово по-английски"}</div>
-  <p style="font-size:24px;font-weight:600;margin:8px 0">${esc(w.ru)}</p>${hint}
+  const hint = !listen && w.ex && exGap(w) ? `<p class="mute">${exGap(w)}</p>` : "";
+  app.innerHTML = topBar() + `<div class="card">${listen ? "" : picHtml(w)}<div class="mute">${listen ? "Послушай и напиши слово" : isNew ? "Напиши слово по-английски" : "Напиши слово по-английски"}</div>
+  ${listen ? `<button class="sec" id="rep" style="margin:10px 0">Прослушать ещё раз</button><button class="back" id="tr">Показать перевод</button><p id="trv" class="mute" style="font-size:18px"></p>` : `<p style="font-size:24px;font-weight:600;margin:8px 0">${esc(w.ru)}</p>${hint}`}
   <input type="text" id="ans" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="по-английски">
   </div><div class="row"><button class="sec" id="dk">Не помню</button><button id="ck">Проверить</button></div>`;
   bindExit(); const inp = $("ans"); setTimeout(() => inp.focus(), 50);
-  const check = () => { const typed = inp.value; reveal(isRight(w, typed), typed); };
+  if (listen) { setTimeout(() => say(w.en), 250); $("rep").onclick = () => say(w.en); $("tr").onclick = () => { $("trv").textContent = w.ru; }; }
+  const check = () => reveal(isRight(w, inp.value), inp.value);
   $("ck").onclick = check; $("dk").onclick = () => reveal(false, "");
   inp.onkeydown = e => { if (e.key === "Enter") check(); };
 }
+// Letter tiles: build the word; correct with no erasing counts as "good", with erasing as "hard".
+function tiles() {
+  const w = cur.w, target = bareEn(w), letters = [...target].filter(ch => ch !== " ");
+  const slots = [...target].map(ch => ch === " " ? " " : ""), bank = shuf(letters.map((ch, i) => ({ch, i, used: false})));
+  let errors = 0;
+  const draw = () => {
+    app.innerHTML = topBar() + `<div class="card">${picHtml(w)}<div class="mute">Собери слово</div>
+    <p style="font-size:24px;font-weight:600;margin:8px 0">${esc(w.ru)}</p>
+    <div class="slots">${slots.map((s, i) => s === " " ? '<span class="sgap"></span>' : `<span class="slot${s ? " fill" : ""}" data-s="${i}">${esc(s.ch || "")}</span>`).join("")}</div></div>
+    <div class="bank">${bank.map((t, i) => `<button class="tile${t.used ? " used" : ""}" data-b="${i}" ${t.used ? "disabled" : ""}>${esc(t.ch)}</button>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><button class="sec" id="dk">Не помню</button><button class="sec" id="er">Стереть</button></div>`;
+    bindExit();
+    app.querySelectorAll(".tile").forEach(b => b.onclick = () => {
+      const t = bank[+b.dataset.b]; if (t.used) return; const at = slots.findIndex((s, i) => target[i] !== " " && !s); if (at < 0) return;
+      t.used = true; slots[at] = t; say(t.ch); draw(); if (slots.every((s, i) => target[i] === " " || s)) setTimeout(finishTiles, 250);
+    });
+    $("er").onclick = () => { for (let i = slots.length - 1; i >= 0; i--) if (slots[i] && slots[i] !== " ") { slots[i].used = false; slots[i] = ""; errors++; break; } draw(); };
+    $("dk").onclick = () => reveal(false, "");
+  };
+  const finishTiles = () => {
+    const built = slots.map(s => s === " " ? " " : s.ch).join("");
+    if (norm(built) === norm(target)) autoGrade(errors === 0 ? 3 : 2); else { errors++; reveal(false, built); }
+  };
+  draw();
+}
+function autoGrade(g) {
+  const w = cur.w; sfxOk(); say(w.en); grade(w.id, g); done++; sessionStats.right++; combo++;
+  const gain = 10 + Math.min(combo, 10); addXp(gain); sessionStats.xp += gain;
+  app.innerHTML = topBar() + `<div class="card pop"><div class="ok">Верно${combo > 2 ? " · серия " + combo : ""}</div>${picHtml(w)}<div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div><p>${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}</div>
+  <button id="nx">Дальше · ${fmtDays(S.cards[w.id].due > Date.now() ? Math.round((S.cards[w.id].due - startOfDay(Date.now())) / DAY) : 0)}</button>`;
+  bindExit(); $("nx").onclick = next; setTimeout(() => { if (cur && cur.w === w && $("nx") && /Верно/.test(app.innerHTML)) next(); }, 1600);
+}
 function reveal(ok, typed) {
-  const w = cur.w, c = S.cards[w.id], first = !c || !c.s;
+  const w = cur.w, c = S.cards[w.id];
+  if (ok) { sfxOk(); } else sfxBad();
   const verdict = ok ? `<div class="ok">Верно</div>` : `<div class="no">${typed ? "Не совсем" : "Не помню"}</div>${typed ? `<div class="diff">${diffHtml(typed, w)}</div>` : ""}`;
   const rate = ok
     ? `<div class="rate">${[2, 3, 4].map(g => `<button class="${g === 3 ? "" : "sec"}" data-g="${g}">${["", "", "Трудно", "Хорошо", "Легко"][g]}<small>${fmtDays(preview(c, g).days)}</small></button>`).join("")}</div>`
     : `<div class="rate" style="grid-template-columns:1fr"><button class="bad" data-g="1">Ещё раз<small>через 10 минут</small></button></div>`;
-  app.innerHTML = topBar() + `<div class="card">${picHtml(w)}${verdict}
+  app.innerHTML = topBar() + `<div class="card ${ok ? "pop" : "shake"}">${picHtml(w)}${verdict}
   <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
   <p style="font-size:19px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
   <button class="sec sm" id="spk">Прослушать</button></div>${rate}`;
   bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
   app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
     const g = +b.dataset.g; grade(w.id, g); done++;
-    if (g === 1) { sessionStats.wrong++; Q.splice(Math.min(Q.length, 4), 0, {w, k: "test"}); total++; } else sessionStats.right++;
+    if (g === 1) { sessionStats.wrong++; combo = 0; Q.splice(Math.min(Q.length, 4), 0, {w, k: "warm", then: "test"}); total++; }
+    else { sessionStats.right++; combo++; const gain = 10 + Math.min(combo, 10); addXp(gain); sessionStats.xp += gain; }
     next();
   });
 }
 function finish() {
-  const c = counts();
-  app.innerHTML = `<h1>Готово</h1><div class="card"><div class="row sp"><span>Верно</span><b class="ok">${sessionStats.right}</b></div>
+  const c = counts(); sfxWin(); if (sessionStats.right > 0) confetti();
+  app.innerHTML = `<h1>Готово</h1><div class="card pop"><div class="row sp"><span>Верно</span><b class="ok">${sessionStats.right}</b></div>
   <div class="row sp"><span>Ошибок</span><b class="no">${sessionStats.wrong}</b></div><div class="row sp"><span>Новых слов</span><b>${sessionStats.fresh}</b></div>
-  <div class="row sp"><span>Серия дней</span><b>${streak()}</b></div></div>
+  <div class="row sp"><span>Очков</span><b>+${sessionStats.xp}</b></div><div class="row sp"><span>Серия дней</span><b>${streak()}</b></div></div>
   ${c.newLeft > 0 && c.unseen > 0 ? `<button class="sec" id="more">Ещё 5 новых слов</button><div style="height:10px"></div>` : ""}
-  <button id="home">На главную</button>`;
-  $("home").onclick = home; const m = $("more"); if (m) m.onclick = () => { S.set.perDay = Math.max(S.set.perDay, logToday().n + 5); save(); start(); };
+  <button class="sec" id="gm">Сыграть в игру</button><div style="height:10px"></div><button id="home">На главную</button>`;
+  $("home").onclick = home; $("gm").onclick = games;
+  const m = $("more"); if (m) m.onclick = () => { S.set.perDay = Math.max(S.set.perDay, logToday().n + 5); save(); start(); };
+}
+
+// ---------- games ----------
+let matchBack = null;
+function matchRound(inSession) {
+  const ws = seenFirst(picWords()).slice(0, 6); if (ws.length < 6) { if (inSession) { cur = Q.shift() || null; return cur ? test() : finish(); } return games(); }
+  const items = shuf([...ws.map(w => ({id: w.id, t: "p", w})), ...ws.map(w => ({id: w.id, t: "w", w}))]);
+  let sel = null, found = 0, t0 = Date.now(), mistakes = 0;
+  const draw = () => {
+    app.innerHTML = (inSession ? topBar() : `<div class="row sp"><button class="back" id="exit">‹ Игры</button><span class="row" style="gap:6px">${hud()}</span></div>`) +
+    `<div class="card"><div class="row sp"><b>Найди пары</b><span class="mute" id="tm">0 с</span></div><div class="mute">Нажми картинку и подходящее слово</div></div>
+    <div class="mgrid">${items.map((it, i) => `<button class="mt ${it.t === "p" ? "mpic" : "mword"}${it.ok ? " mok" : ""}${sel === i ? " msel" : ""}" data-i="${i}" ${it.ok ? "disabled" : ""}>${it.t === "p" ? `<img src="img/${it.w.pic}.webp" alt="">` : esc(it.w.en)}</button>`).join("")}</div>`;
+    if (inSession) bindExit(); else $("exit").onclick = games;
+    app.querySelectorAll(".mt").forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, it = items[i]; if (it.ok) return;
+      if (it.t === "w") say(it.w.en);
+      if (sel === null || items[sel].t === it.t) { sel = i; draw(); return; }
+      if (items[sel].id === it.id) { items[sel].ok = it.ok = true; found++; sfxOk(); sel = null; addXp(2); sessionStats.xp += 2; draw(); if (found === 6) endMatch(); }
+      else { mistakes++; sfxBad(); sel = null; draw(); }
+    });
+  };
+  const endMatch = () => {
+    const sec = Math.round((Date.now() - t0) / 1000); sfxWin(); confetti();
+    app.innerHTML = `<h1>Все пары найдены</h1><div class="card pop"><div class="row sp"><span>Время</span><b>${sec} с</b></div><div class="row sp"><span>Ошибок</span><b>${mistakes}</b></div></div>
+    <button id="nx">${inSession ? "Продолжить" : "Ещё раунд"}</button>${inSession ? "" : '<div style="height:10px"></div><button class="sec" id="bk">К играм</button>'}`;
+    $("nx").onclick = () => inSession ? (cur = Q.shift() || null, cur ? (cur.k === "intro" ? intro() : cur.k === "warm" ? warm() : test()) : finish()) : matchRound(false);
+    const b = $("bk"); if (b) b.onclick = games;
+  };
+  const timer = setInterval(() => { const el = $("tm"); if (!el || found === 6) { if (found === 6 || !el) clearInterval(timer); return; } el.textContent = Math.round((Date.now() - t0) / 1000) + " с"; }, 1000);
+  draw();
+}
+// Picture quiz (kind "pic": see a picture, choose the word) and listening quiz (kind "listen": hear a word, choose the picture).
+function quiz(kind) {
+  const ws = seenFirst(picWords()).slice(0, 10); if (ws.length < 4) return games();
+  let i = 0, lives = 3, score = 0, locked = false;
+  const ask = () => {
+    if (i >= ws.length || lives <= 0) return end();
+    const w = ws[i], opts = options(w, 4, true);
+    const head = `<div class="row sp"><button class="back" id="exit">‹ Игры</button><span class="row" style="gap:6px"><span class="chip">${i + 1} / ${ws.length}</span><span class="chip">${"♥".repeat(lives)}</span></span></div><div class="bar"><i style="width:${Math.round(i / ws.length * 100)}%"></i></div>`;
+    if (kind === "pic") app.innerHTML = head + `<div class="card">${picHtml(w)}<div class="mute">Какое это слово?</div></div><div class="opts">${opts.map((o, k) => `<button class="sec opt" data-k="${k}">${esc(o.en)}</button>`).join("")}</div>`;
+    else app.innerHTML = head + `<div class="card"><div class="mute">Послушай и найди картинку</div><button id="rep" style="margin-top:10px">Прослушать</button></div><div class="pgrid">${opts.map((o, k) => `<button class="pbtn" data-k="${k}"><img src="img/${o.pic}.webp" alt=""></button>`).join("")}</div>`;
+    $("exit").onclick = games; if (kind === "listen") { setTimeout(() => say(w.en), 200); $("rep").onclick = () => say(w.en); }
+    locked = false;
+    app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+      if (locked) return; locked = true; const ok = opts[+b.dataset.k].id === w.id;
+      b.classList.add(ok ? "right" : "wrong"); if (!ok) { app.querySelectorAll("[data-k]").forEach(x => { if (opts[+x.dataset.k].id === w.id) x.classList.add("right"); }); lives--; sfxBad(); } else { score++; sfxOk(); addXp(5); }
+      if (kind === "pic") say(w.en); i++; setTimeout(ask, ok ? 600 : 1200);
+    });
+  };
+  const end = () => {
+    if (score === ws.length) { sfxWin(); confetti(); }
+    app.innerHTML = `<h1>${score === ws.length ? "Без ошибок" : lives <= 0 ? "Жизни закончились" : "Готово"}</h1><div class="card pop"><div class="row sp"><span>Верно</span><b class="ok">${score} из ${ws.length}</b></div></div>
+    <button id="again">Ещё раз</button><div style="height:10px"></div><button class="sec" id="bk">К играм</button>`;
+    $("again").onclick = () => quiz(kind); $("bk").onclick = games;
+  };
+  ask();
+}
+function games() {
+  const n = picWords().length;
+  app.innerHTML = `<button class="back" id="b">‹ Назад</button><h1>Игры</h1><div class="mute">${n} слов с картинками. Игры дают очки, на график повторений не влияют.</div>
+  <div class="card"><h2>Найди пары</h2><div class="mute">Шесть картинок и шесть слов. Соедини как можно быстрее.</div><div style="height:10px"></div><button id="g1" ${n < 6 ? "disabled" : ""}>Играть</button></div>
+  <div class="card"><h2>Угадай по картинке</h2><div class="mute">Десять картинок, три жизни. Выбери слово.</div><div style="height:10px"></div><button id="g2" ${n < 4 ? "disabled" : ""}>Играть</button></div>
+  <div class="card"><h2>Слушай и выбери</h2><div class="mute">Слышишь слово, находишь нужную картинку из четырёх.</div><div style="height:10px"></div><button id="g3" ${n < 4 ? "disabled" : ""}>Играть</button></div>`;
+  $("b").onclick = home; $("g1").onclick = () => { sessionStats = {right: 0, wrong: 0, fresh: 0, xp: 0}; matchRound(false); }; $("g2").onclick = () => quiz("pic"); $("g3").onclick = () => quiz("listen");
 }
 
 // ---------- screens ----------
@@ -231,6 +420,7 @@ function home() {
   const pct = x => c.total ? (x / c.total * 100).toFixed(1) : 0;
   const stale = Date.now() - (S.exportedAt || S.created) > 14 * DAY && Object.keys(S.cards).length > 10;
   app.innerHTML = `<h1>Слова</h1><div class="mute">${S.set.scope === "tutor" ? "Слова репетитора" : "Все слова"} · серия ${streak()} дн.</div>
+  <div class="card"><div class="row sp"><b>Уровень ${level(S.xp || 0)}</b><span class="mute">${S.xp || 0} XP</span></div><div class="bar" style="margin-bottom:0"><i style="width:${Math.round(((S.xp || 0) - lvlFrom(level(S.xp || 0))) / (lvlTo(level(S.xp || 0)) - lvlFrom(level(S.xp || 0))) * 100)}%"></i></div></div>
   <div class="card"><div class="grid"><div><div class="big">${c.due}</div><div class="mute">повторить</div></div>
   <div><div class="big">${c.newToday}</div><div class="mute">новых</div></div>
   <div><div class="big">${c.learned}</div><div class="mute">из ${c.total}</div></div></div>
@@ -238,19 +428,21 @@ function home() {
   <div class="mute">Зелёный: помню надолго (интервал от 21 дня). Жёлтый: закрепляю (3–20 дней). Красный: учу.</div></div>
   <button id="go" ${left ? "" : "disabled"}>${left ? "Начать · " + left : "На сегодня всё"}</button>
   ${stale ? `<div class="card" style="border-color:var(--warn)"><b>Сохрани прогресс.</b><div class="mute">Если iPhone очистит данные Safari, прогресс пропадёт. Выгрузи его в файл.</div></div>` : ""}
-  <div style="height:10px"></div><button class="sec" id="set">Настройки и прогресс</button>`;
-  $("go").onclick = start; $("set").onclick = settings;
+  <div style="height:10px"></div><button class="sec" id="gm">Игры с картинками</button><div style="height:10px"></div><button class="sec" id="set">Настройки и прогресс</button>`;
+  $("go").onclick = start; $("set").onclick = settings; $("gm").onclick = games;
 }
 function settings() {
   app.innerHTML = `<button class="back" id="b">‹ Назад</button><h1>Настройки</h1><div class="card">
   <label>Какие слова<select id="scope"><option value="tutor">Только репетитора</option><option value="all">Все слова</option></select></label>
   <label>Новых слов в день<select id="per">${[5, 10, 15, 20, 30].map(n => `<option>${n}</option>`).join("")}</select></label>
+  <label>Звуки<select id="snd"><option value="1">Включены</option><option value="0">Выключены</option></select></label>
   <label>Произношение<select id="voice"><option value="1">Включено</option><option value="0">Выключено</option></select></label></div>
   <div class="card"><h2>Прогресс</h2><div class="mute" style="margin-bottom:10px">Слов начато: ${Object.keys(S.cards).length}. Файл с прогрессом можно загрузить на другом телефоне или после очистки данных.</div>
   <button class="sec" id="exp">Выгрузить в файл</button><div style="height:8px"></div>
   <button class="sec" id="imp">Загрузить из файла</button><input type="file" id="file" accept="application/json,.json" style="display:none"></div>
   <div class="card"><button class="bad" id="rst">Стереть весь прогресс</button></div>`;
-  $("scope").value = S.set.scope; $("per").value = S.set.perDay; $("voice").value = S.set.voice ? "1" : "0";
+  $("scope").value = S.set.scope; $("per").value = S.set.perDay; $("voice").value = S.set.voice ? "1" : "0"; $("snd").value = S.set.sound === false ? "0" : "1";
+  $("snd").onchange = e => { S.set.sound = e.target.value === "1"; save(); };
   $("scope").onchange = e => { S.set.scope = e.target.value; save(); };
   $("per").onchange = e => { S.set.perDay = +e.target.value; save(); };
   $("voice").onchange = e => { S.set.voice = e.target.value === "1"; save(); };
@@ -273,7 +465,7 @@ load();
 fetch("words.json").then(r => r.json()).then(d => { WORDS = d; d.forEach(w => BY[w.id] = w); home(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} })
   .catch(() => { app.innerHTML = '<div class="card">Слова не загрузились. Открой приложение при подключении к интернету один раз.</div>'; });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-window.TRAINER = {W, preview, grade, norm, isRight, retr, buildQueue, counts};
+window.TRAINER = {W, preview, grade, norm, isRight, retr, buildQueue, counts, level};
 </script>
 </body>
 </html>
