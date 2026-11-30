@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Слова</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Слова">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fbfaf7">
+<style>
+:root{--bg:#fbfaf7;--card:#fff;--ink:#1f1b24;--mute:#7c7885;--line:#e4e1e8;--acc:#2f7d6d;--accbg:#e3f2ee;--bad:#c2415e;--badbg:#fbe9ed;--warn:#c98a1b}
+@media(prefers-color-scheme:dark){:root{--bg:#16141a;--card:#201d26;--ink:#efecf3;--mute:#9d98a8;--line:#363240;--acc:#5fc2ae;--accbg:#1d3a34;--bad:#ee7b94;--badbg:#3b1f27;--warn:#e0a94a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto;min-height:100vh}
+h1{font-size:26px;margin:8px 0 2px}h2{font-size:19px;margin:0 0 8px}
+.mute{color:var(--mute);font-size:14px}.row{display:flex;gap:10px;align-items:center}.sp{justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.big{font-size:34px;font-weight:700;line-height:1.1}
+button,.btn{font:inherit;border:0;border-radius:14px;padding:14px 16px;background:var(--acc);color:#fff;font-weight:600;width:100%;cursor:pointer}
+button.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.bad{background:var(--badbg);color:var(--bad);border:1px solid var(--bad)}
+button.sm{width:auto;padding:8px 12px;font-size:15px}
+button:disabled{opacity:.45}
+input[type=text]{font:inherit;width:100%;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+input[type=text]:focus{outline:none;border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.rate button{padding:10px 4px;font-size:15px}.rate small{display:block;font-weight:400;opacity:.85;font-size:12px}
+.pic{width:100%;max-width:300px;aspect-ratio:1;object-fit:cover;border-radius:14px;display:block;margin:0 auto 12px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0 14px}.bar i{display:block;height:100%;background:var(--acc)}
+.ok{color:var(--acc);font-weight:700}.no{color:var(--bad);font-weight:700}
+mark{background:var(--accbg);color:var(--ink);padding:0 2px;border-radius:4px}
+.diff b{color:var(--bad)}.gap{border-bottom:2px solid var(--mute);padding:0 18px}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0}
+select{font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.tr{font-family:"Doulos SIL","Charis SIL","Times New Roman",serif;color:var(--mute)}
+.stage{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0}.stage i{display:block}
+.back{background:none;color:var(--mute);width:auto;padding:6px 0;font-weight:500}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+const DAY = 86400000, KEY = "word-trainer-v1";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const $ = id => document.getElementById(id);
+const app = $("app");
+let WORDS = [], BY = {}, S = null;
+
+// ---------- storage ----------
+const fresh = () => ({cards: {}, set: {scope: "tutor", perDay: 10, voice: true}, log: {}, exportedAt: 0, created: Date.now()});
+function load() {
+  try { S = JSON.parse(localStorage.getItem(KEY) || "null") || fresh(); } catch (e) { S = fresh(); }
+  S.set = Object.assign({scope: "tutor", perDay: 10, voice: true}, S.set || {});
+  S.cards = S.cards || {}; S.log = S.log || {};
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const endOfToday = () => { const d = new Date(); d.setHours(23, 59, 59, 999); return d.getTime(); };
+const logToday = () => (S.log[dayKey()] = S.log[dayKey()] || {n: 0, r: 0});
+
+// ---------- FSRS-4.5 (default weights) ----------
+const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755];
+const clampD = d => Math.min(10, Math.max(1, d));
+const initS = g => Math.max(0.1, W[g - 1]);
+const initD = g => clampD(W[4] - (g - 3) * W[5]);
+const retr = (t, s) => Math.pow(1 + 19 / 81 * t / s, -0.5);
+function nextD(d, g) { const nd = d - W[6] * (g - 3); return clampD(W[7] * initD(3) + (1 - W[7]) * nd); }
+function nextS(c, g, r) {
+  if (g === 1) return Math.max(0.1, Math.min(c.s, W[11] * Math.pow(c.d, -W[12]) * (Math.pow(c.s + 1, W[13]) - 1) * Math.exp((1 - r) * W[14])));
+  const hard = g === 2 ? W[15] : 1, easy = g === 4 ? W[16] : 1;
+  return c.s * (1 + Math.exp(W[8]) * (11 - c.d) * Math.pow(c.s, -W[9]) * (Math.exp((1 - r) * W[10]) - 1) * hard * easy);
+}
+const ivl = s => Math.max(1, Math.round(s));
+// Result of rating g without saving: {s, d, days}
+function preview(c, g, now = Date.now()) {
+  if (!c || !c.s) return {s: initS(g), d: initD(g), days: g === 1 ? 0 : ivl(initS(g))};
+  const t = Math.max(0, (now - c.last) / DAY), r = retr(t, c.s);
+  const d = g === 1 ? clampD(nextD(c.d, 1)) : nextD(c.d, g), s = nextS({s: c.s, d: c.d}, g, r);
+  let days = g === 1 ? 0 : ivl(s);
+  if (g === 2) days = Math.max(1, Math.min(days, ivl(s)));
+  return {s, d, days};
+}
+function grade(id, g) {
+  const now = Date.now(), c = S.cards[id], first = !c || !c.s, p = preview(c, g, now);
+  const n = c || {reps: 0, lapses: 0};
+  n.s = p.s; n.d = p.d; n.last = now; n.reps = (n.reps || 0) + 1; if (g === 1 && !first) n.lapses = (n.lapses || 0) + 1;
+  n.due = g === 1 ? now + 10 * 60000 : startOfDay(now) + p.days * DAY;
+  S.cards[id] = n; if (!first) logToday().r++; save();
+}
+const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const fmtDays = d => d === 0 ? "10 мин" : d === 1 ? "1 дн" : d < 30 ? d + " дн" : d < 365 ? Math.round(d / 30) + " мес" : (d / 365).toFixed(1) + " г";
+
+// ---------- word pool ----------
+const pool = () => WORDS.filter(w => S.set.scope === "all" || w.t);
+function counts() {
+  const now = Date.now(), end = endOfToday(), ws = pool();
+  let due = 0, unseen = 0, learned = 0, young = 0, mature = 0, learning = 0;
+  for (const w of ws) {
+    const c = S.cards[w.id];
+    if (!c) { unseen++; continue; }
+    if (!c.s) { learning++; continue; }
+    if (c.due <= end) due++;
+    const iv = c.s; if (iv >= 21) mature++; else if (iv >= 3) young++; else learning++;
+    learned++;
+  }
+  const newLeft = Math.max(0, S.set.perDay - logToday().n);
+  return {due, unseen, learned, young, mature, learning, newLeft, total: ws.length, newToday: Math.min(newLeft, unseen)};
+}
+function streak() {
+  let n = 0, t = Date.now();
+  if (!(S.log[dayKey(t)] && (S.log[dayKey(t)].r + S.log[dayKey(t)].n) > 0)) t -= DAY;
+  while (S.log[dayKey(t)] && (S.log[dayKey(t)].r + S.log[dayKey(t)].n) > 0) { n++; t -= DAY; }
+  return n;
+}
+
+// ---------- answer check ----------
+const norm = s => String(s).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' -]+/g, " ").replace(/\s+/g, " ").trim();
+const bare = s => norm(s).replace(/^(to|a|an|the) /, "");
+function accepted(w) { return [w.en, ...(w.alts || [])].flatMap(x => [norm(x), bare(x)]); }
+const isRight = (w, typed) => { const t = norm(typed); return !!t && (accepted(w).includes(t) || accepted(w).includes(bare(t))); };
+function diffHtml(typed, w) {
+  const target = norm(w.en), t = norm(typed); let out = "";
+  for (let i = 0; i < Math.max(t.length, 0); i++) out += t[i] === target[i] ? esc(t[i]) : "<b>" + esc(t[i]) + "</b>";
+  return out;
+}
+function say(text) {
+  if (!S.set.voice || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/^to /, "")); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {}
+}
+function exHtml(w) {
+  if (!w.ex) return "";
+  const re = new RegExp("\\b(" + [w.en.replace(/^to /, ""), ...(w.alts || [])].filter(Boolean).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "i");
+  const m = re.exec(w.ex);
+  return m ? esc(w.ex.slice(0, m.index)) + "<mark>" + esc(m[0]) + "</mark>" + esc(w.ex.slice(m.index + m[0].length)) : esc(w.ex);
+}
+function exGap(w) {
+  const re = new RegExp("\\b(" + [w.en.replace(/^to /, ""), ...(w.alts || [])].filter(Boolean).sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "i");
+  const m = re.exec(w.ex || "");
+  return m ? esc(w.ex.slice(0, m.index)) + '<span class="gap"></span>' + esc(w.ex.slice(m.index + m[0].length)) : "";
+}
+const picHtml = w => w.pic ? `<img class="pic" src="img/${w.pic}.webp" alt="">` : "";
+
+// ---------- session ----------
+let Q = [], cur = null, done = 0, total = 0, sessionStats = {right: 0, wrong: 0, fresh: 0};
+function buildQueue() {
+  const end = endOfToday(), ws = pool(), due = [], news = [];
+  for (const w of ws) { const c = S.cards[w.id]; if (c && c.s && c.due <= end) due.push(w); }
+  due.sort((a, b) => S.cards[a.id].due - S.cards[b.id].due);
+  const left = Math.max(0, S.set.perDay - logToday().n);
+  for (const w of ws) { if (news.length >= left) break; if (!S.cards[w.id]) news.push(w); }
+  const lrn = ws.filter(w => S.cards[w.id] && !S.cards[w.id].s);
+  const q = [];
+  due.forEach(w => q.push({w, k: "rev"}));
+  lrn.forEach(w => q.push({w, k: "test"}));
+  news.forEach((w, i) => q.splice(Math.min(q.length, 2 + i * 3), 0, {w, k: "intro"}));
+  return q;
+}
+function start() { Q = buildQueue(); total = Q.length; done = 0; sessionStats = {right: 0, wrong: 0, fresh: 0}; next(); }
+function next() { cur = Q.shift() || null; cur ? card() : finish(); }
+function topBar() {
+  const pct = total ? Math.round(done / total * 100) : 0;
+  return `<div class="row sp"><button class="back" id="exit">‹ Выйти</button><span class="mute">${done} / ${total}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+}
+function bindExit() { const b = $("exit"); if (b) b.onclick = () => { speechSynthesis && speechSynthesis.cancel(); home(); }; }
+function card() {
+  cur.k === "intro" ? intro() : test();
+}
+function intro() {
+  const w = cur.w;
+  app.innerHTML = topBar() + `<div class="card"><div class="mute">Новое слово</div>${picHtml(w)}
+  <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
+  <p style="font-size:21px;margin:10px 0">${esc(w.ru)}</p>
+  ${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
+  <button class="sec sm" id="spk">Прослушать</button></div>
+  <button id="go">Запомнила, дальше</button>`;
+  bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
+  $("go").onclick = () => {
+    S.cards[w.id] = {reps: 0, lapses: 0, due: Date.now(), last: Date.now()}; logToday().n++; save();
+    sessionStats.fresh++; done++; Q.splice(Math.min(Q.length, 3), 0, {w, k: "test"}); total++; next();
+  };
+}
+function test() {
+  const w = cur.w, isNew = !(S.cards[w.id] && S.cards[w.id].s);
+  const hint = w.ex && exGap(w) ? `<p class="mute">${exGap(w)}</p>` : "";
+  app.innerHTML = topBar() + `<div class="card">${picHtml(w)}<div class="mute">${isNew ? "Первое повторение: напиши слово" : "Напиши слово по-английски"}</div>
+  <p style="font-size:24px;font-weight:600;margin:8px 0">${esc(w.ru)}</p>${hint}
+  <input type="text" id="ans" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="по-английски">
+  </div><div class="row"><button class="sec" id="dk">Не помню</button><button id="ck">Проверить</button></div>`;
+  bindExit(); const inp = $("ans"); setTimeout(() => inp.focus(), 50);
+  const check = () => { const typed = inp.value; reveal(isRight(w, typed), typed); };
+  $("ck").onclick = check; $("dk").onclick = () => reveal(false, "");
+  inp.onkeydown = e => { if (e.key === "Enter") check(); };
+}
+function reveal(ok, typed) {
+  const w = cur.w, c = S.cards[w.id], first = !c || !c.s;
+  const verdict = ok ? `<div class="ok">Верно</div>` : `<div class="no">${typed ? "Не совсем" : "Не помню"}</div>${typed ? `<div class="diff">${diffHtml(typed, w)}</div>` : ""}`;
+  const rate = ok
+    ? `<div class="rate">${[2, 3, 4].map(g => `<button class="${g === 3 ? "" : "sec"}" data-g="${g}">${["", "", "Трудно", "Хорошо", "Легко"][g]}<small>${fmtDays(preview(c, g).days)}</small></button>`).join("")}</div>`
+    : `<div class="rate" style="grid-template-columns:1fr"><button class="bad" data-g="1">Ещё раз<small>через 10 минут</small></button></div>`;
+  app.innerHTML = topBar() + `<div class="card">${picHtml(w)}${verdict}
+  <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
+  <p style="font-size:19px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
+  <button class="sec sm" id="spk">Прослушать</button></div>${rate}`;
+  bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
+  app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
+    const g = +b.dataset.g; grade(w.id, g); done++;
+    if (g === 1) { sessionStats.wrong++; Q.splice(Math.min(Q.length, 4), 0, {w, k: "test"}); total++; } else sessionStats.right++;
+    next();
+  });
+}
+function finish() {
+  const c = counts();
+  app.innerHTML = `<h1>Готово</h1><div class="card"><div class="row sp"><span>Верно</span><b class="ok">${sessionStats.right}</b></div>
+  <div class="row sp"><span>Ошибок</span><b class="no">${sessionStats.wrong}</b></div><div class="row sp"><span>Новых слов</span><b>${sessionStats.fresh}</b></div>
+  <div class="row sp"><span>Серия дней</span><b>${streak()}</b></div></div>
+  ${c.newLeft > 0 && c.unseen > 0 ? `<button class="sec" id="more">Ещё 5 новых слов</button><div style="height:10px"></div>` : ""}
+  <button id="home">На главную</button>`;
+  $("home").onclick = home; const m = $("more"); if (m) m.onclick = () => { S.set.perDay = Math.max(S.set.perDay, logToday().n + 5); save(); start(); };
+}
+
+// ---------- screens ----------
+function home() {
+  const c = counts(), left = c.due + c.newToday + Object.keys(S.cards).filter(id => S.cards[id] && !S.cards[id].s && pool().some(w => w.id === id)).length;
+  const pct = x => c.total ? (x / c.total * 100).toFixed(1) : 0;
+  const stale = Date.now() - (S.exportedAt || S.created) > 14 * DAY && Object.keys(S.cards).length > 10;
+  app.innerHTML = `<h1>Слова</h1><div class="mute">${S.set.scope === "tutor" ? "Слова репетитора" : "Все слова"} · серия ${streak()} дн.</div>
+  <div class="card"><div class="grid"><div><div class="big">${c.due}</div><div class="mute">повторить</div></div>
+  <div><div class="big">${c.newToday}</div><div class="mute">новых</div></div>
+  <div><div class="big">${c.learned}</div><div class="mute">из ${c.total}</div></div></div>
+  <div class="stage"><i style="width:${pct(c.mature)}%;background:var(--acc)"></i><i style="width:${pct(c.young)}%;background:var(--warn)"></i><i style="width:${pct(c.learning)}%;background:var(--bad);opacity:.7"></i></div>
+  <div class="mute">Зелёный: помню надолго (интервал от 21 дня). Жёлтый: закрепляю (3–20 дней). Красный: учу.</div></div>
+  <button id="go" ${left ? "" : "disabled"}>${left ? "Начать · " + left : "На сегодня всё"}</button>
+  ${stale ? `<div class="card" style="border-color:var(--warn)"><b>Сохрани прогресс.</b><div class="mute">Если iPhone очистит данные Safari, прогресс пропадёт. Выгрузи его в файл.</div></div>` : ""}
+  <div style="height:10px"></div><button class="sec" id="set">Настройки и прогресс</button>`;
+  $("go").onclick = start; $("set").onclick = settings;
+}
+function settings() {
+  app.innerHTML = `<button class="back" id="b">‹ Назад</button><h1>Настройки</h1><div class="card">
+  <label>Какие слова<select id="scope"><option value="tutor">Только репетитора</option><option value="all">Все слова</option></select></label>
+  <label>Новых слов в день<select id="per">${[5, 10, 15, 20, 30].map(n => `<option>${n}</option>`).join("")}</select></label>
+  <label>Произношение<select id="voice"><option value="1">Включено</option><option value="0">Выключено</option></select></label></div>
+  <div class="card"><h2>Прогресс</h2><div class="mute" style="margin-bottom:10px">Слов начато: ${Object.keys(S.cards).length}. Файл с прогрессом можно загрузить на другом телефоне или после очистки данных.</div>
+  <button class="sec" id="exp">Выгрузить в файл</button><div style="height:8px"></div>
+  <button class="sec" id="imp">Загрузить из файла</button><input type="file" id="file" accept="application/json,.json" style="display:none"></div>
+  <div class="card"><button class="bad" id="rst">Стереть весь прогресс</button></div>`;
+  $("scope").value = S.set.scope; $("per").value = S.set.perDay; $("voice").value = S.set.voice ? "1" : "0";
+  $("scope").onchange = e => { S.set.scope = e.target.value; save(); };
+  $("per").onchange = e => { S.set.perDay = +e.target.value; save(); };
+  $("voice").onchange = e => { S.set.voice = e.target.value === "1"; save(); };
+  $("b").onclick = home;
+  $("exp").onclick = () => {
+    S.exportedAt = Date.now(); save();
+    const blob = new Blob([JSON.stringify(S)], {type: "application/json"}), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "slova-progress-" + dayKey() + ".json"; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $("imp").onclick = () => $("file").click();
+  $("file").onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then(t => { const d = JSON.parse(t); if (!d.cards) throw 0; S = Object.assign(fresh(), d); save(); alert("Прогресс загружен: слов " + Object.keys(S.cards).length); home(); }).catch(() => alert("Файл не подошёл."));
+  };
+  $("rst").onclick = () => { if (confirm("Стереть весь прогресс? Это нельзя отменить.")) { S = fresh(); save(); home(); } };
+}
+
+// ---------- boot ----------
+load();
+fetch("words.json").then(r => r.json()).then(d => { WORDS = d; d.forEach(w => BY[w.id] = w); home(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} })
+  .catch(() => { app.innerHTML = '<div class="card">Слова не загрузились. Открой приложение при подключении к интернету один раз.</div>'; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+window.TRAINER = {W, preview, grade, norm, isRight, retr, buildQueue, counts};
+</script>
+</body>
+</html>
