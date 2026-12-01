@@ -169,7 +169,7 @@ function ukVoice() {
     return vs.find(v => v.lang.replace("_", "-") === "en-GB" && /Daniel|Kate|Serena|Stephanie|Arthur|Martha|Google UK/i.test(v.name)) || vs.find(v => v.lang.replace("_", "-") === "en-GB") || null;
   } catch (e) { return null; }
 }
-const mnHtml = w => { if (!w.mn) return ""; const ph = esc(w.mn.phrase).replace(/\[([^\]]+)\]/g, '<b class="no">$1</b>'); return `<div class="mn"><div class="mute">Запоминалка</div><div>звучит как <b>${esc(w.mn.say)}</b> = ${esc(w.mn.key)}</div><div>${ph}</div></div>`; };
+const mnHtml = w => { if (!w.mn) return ""; const ph = esc(w.mn.phrase).replace(/\[([^\]]+)\]/g, '<b class="no">$1</b>'); return `<div class="mn"><div class="mute">Запоминалка</div>${w.mn.img ? `<img src="${esc(w.mn.img)}" alt="" style="display:block;width:100%;max-width:340px;border-radius:10px;margin:6px 0" loading="lazy">` : ""}<div>звучит как <b>${esc(w.mn.say)}</b> = ${esc(w.mn.key)}</div><div>${ph}</div></div>`; };
 const dictLinks = w => { const q = encodeURIComponent(bare(w.en)); return `<a href="https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}" target="_blank" rel="noopener">Oxford</a> · <a href="https://dictionary.cambridge.org/dictionary/english/${q}" target="_blank" rel="noopener">Cambridge</a>`; };
 function exHtml(w) {
   if (!w.ex) return "";
