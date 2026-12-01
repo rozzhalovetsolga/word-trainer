@@ -18,7 +18,7 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
 body{padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));max-width:560px;margin:0 auto;min-height:100vh}
 h1{font-size:26px;margin:8px 0 2px}h2{font-size:19px;margin:0 0 8px}
-.mute{color:var(--mute);font-size:14px}.row{display:flex;gap:10px;align-items:center}.sp{justify-content:space-between}
+.mn{background:var(--card2,rgba(127,127,127,.12));border-radius:12px;padding:10px 12px;margin:10px 0;text-align:left}.mn .no{color:#d33}.mute{color:var(--mute);font-size:14px}.row{display:flex;gap:10px;align-items:center}.sp{justify-content:space-between}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
 .big{font-size:34px;font-weight:700;line-height:1.1}
 button,.btn{font:inherit;border:0;border-radius:14px;padding:14px 16px;background:var(--acc);color:#fff;font-weight:600;width:100%;cursor:pointer}
@@ -169,6 +169,7 @@ function ukVoice() {
     return vs.find(v => v.lang.replace("_", "-") === "en-GB" && /Daniel|Kate|Serena|Stephanie|Arthur|Martha|Google UK/i.test(v.name)) || vs.find(v => v.lang.replace("_", "-") === "en-GB") || null;
   } catch (e) { return null; }
 }
+const mnHtml = w => { if (!w.mn) return ""; const ph = esc(w.mn.phrase).replace(/\[([^\]]+)\]/g, '<b class="no">$1</b>'); return `<div class="mn"><div class="mute">Запоминалка</div><div>звучит как <b>${esc(w.mn.say)}</b> = ${esc(w.mn.key)}</div><div>${ph}</div></div>`; };
 const dictLinks = w => { const q = encodeURIComponent(bare(w.en)); return `<a href="https://www.oxfordlearnersdictionaries.com/search/english/?q=${q}" target="_blank" rel="noopener">Oxford</a> · <a href="https://dictionary.cambridge.org/dictionary/english/${q}" target="_blank" rel="noopener">Cambridge</a>`; };
 function exHtml(w) {
   if (!w.ex) return "";
@@ -264,7 +265,7 @@ function intro() {
   app.innerHTML = topBar() + `<div class="card pop"><div class="mute">Новое слово</div>${picHtml(w)}
   <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
   <p style="font-size:21px;margin:10px 0">${esc(w.ru)}</p>
-  ${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
+  ${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}${mnHtml(w)}
   <button class="sec sm" id="spk">Прослушать</button></div>
   <button id="go">Запомнила, дальше</button>`;
   bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
@@ -354,7 +355,7 @@ function reveal(ok, typed) {
     : `<div class="rate" style="grid-template-columns:1fr"><button class="bad" data-g="1">Ещё раз<small>через 10 минут</small></button></div>`;
   app.innerHTML = topBar() + `<div class="card ${ok ? "pop" : "shake"}">${picHtml(w)}${verdict}
   <div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div>
-  <p style="font-size:19px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}
+  <p style="font-size:19px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}${ok ? "" : mnHtml(w)}
   <button class="sec sm" id="spk">Прослушать</button> <span class="mute">${dictLinks(w)}</span></div>${rate}`;
   bindExit(); $("spk").onclick = () => say(w.en); say(w.en);
   app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
@@ -618,7 +619,7 @@ function drawWords() {
   root.querySelectorAll(".wrow").forEach(r => r.onclick = () => {
     const w = BY[r.dataset.w], d = r.querySelector(".wdet"), c = S.cards[w.id], s = strength(w);
     if (!d.hidden) { d.hidden = true; return; }
-    d.innerHTML = `${picHtml(w)}<div class="tr">${esc(w.tr)}</div>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}<p class="mute">${c ? `Повторений: ${c.reps || 0}, забыто раз: ${c.lapses || 0}. ` : "Ещё не начато. "}${s.next ? "Следующее повторение: " + esc(s.next) + "." : ""}</p><p class="mute">Произношение в словаре: ${dictLinks(w)}</p>`;
+    d.innerHTML = `${picHtml(w)}<div class="tr">${esc(w.tr)}</div>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${w.note ? `<p class="mute">${esc(w.note)}</p>` : ""}<p class="mute">${c ? `Повторений: ${c.reps || 0}, забыто раз: ${c.lapses || 0}. ` : "Ещё не начато. "}${s.next ? "Следующее повторение: " + esc(s.next) + "." : ""}</p>${mnHtml(w)}<p class="mute">Произношение в словаре: ${dictLinks(w)}</p>`;
     d.hidden = false; say(w.en);
   });
 }
@@ -690,7 +691,7 @@ function exAnswered(e, ok, msg, extra = {}) {
   if (e.t !== "intro" && e.t !== "say") { if (ok) { R.xp += 1; addXp(1); if (!R.requeued.has(e)) R.ok++; sfxOk(); } else { R.hearts--; R.wrong.push(e.w); sfxBad(); if (!R.requeued.has(e)) { const copy = Object.assign({}, e); R.requeued.add(copy); R.requeued.add(e); R.exs.push(copy); } } }
   if (e.g && !R.graded[e.w.id]) R.graded[e.w.id] = ok ? (extra.errors ? 2 : 3) : 1;
   const fb = $("fb"); fb.className = "fb " + (ok ? "good" : "bad");
-  fb.innerHTML = `<div><b>${ok ? "Верно" : "Неверно"}</b><div>${msg || ""}</div></div><button id="nx" class="${ok ? "" : "bad"}">${R.hearts <= 0 && !ok ? "Дальше" : "Дальше"}</button>`;
+  fb.innerHTML = `<div><b>${ok ? "Верно" : "Неверно"}</b><div>${msg || ""}</div>${ok ? "" : mnHtml(e.w)}</div><button id="nx" class="${ok ? "" : "bad"}">${R.hearts <= 0 && !ok ? "Дальше" : "Дальше"}</button>`;
   $("nx").onclick = () => { R.i++; stepEx(); };
 }
 function choiceData(e) {
@@ -716,7 +717,7 @@ function exChoice(e) {
 }
 function exIntro(e) {
   const w = e.w;
-  app.innerHTML = exHead() + `<div class="card pop"><div class="mute">Слово</div>${picHtml(w)}<div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div><p style="font-size:20px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}<button class="sec sm" id="spk">Прослушать</button></div><button id="go">Дальше</button>`;
+  app.innerHTML = exHead() + `<div class="card pop"><div class="mute">Слово</div>${picHtml(w)}<div class="big">${esc(w.en)}</div><div class="tr">${esc(w.tr)}</div><p style="font-size:20px;margin:8px 0">${esc(w.ru)}</p>${w.ex ? `<p>${exHtml(w)}</p>` : ""}${mnHtml(w)}<button class="sec sm" id="spk">Прослушать</button></div><button id="go">Дальше</button>`;
   exBind(); $("spk").onclick = () => say(w.en); say(w.en); $("go").onclick = () => { R.i++; stepEx(); };
 }
 function exSay(e) {
